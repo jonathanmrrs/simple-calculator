@@ -2,7 +2,6 @@ import customtkinter as ctk
 from pathlib import Path
 from PIL import Image
 from tkinter import INSERT as CURSORPOSITION
-import keyboard
 
 BASE_DIR = Path(__file__).parent
 FONT_DIR = BASE_DIR / "assets" / "fonts"
@@ -23,6 +22,11 @@ CLR_pink = "#E9118E"
 CLR_pink_hover = "#660A3D"
 
 CLR_TXT_STD = "#000"
+
+show_evaled = False
+idxcnt = 0
+idxrn = "00000"
+history = {}
 
 arrangement = {"1": (0, 0), "2": (0, 1), "3": (0, 2), "4": (1, 0), "5": (1, 1), "6": (1, 2), "7": (2, 0), "8": (2, 1), "9": (2, 2)}
 operatoren = {"+":"+", "-":"-", "·":"*","÷":"/"}
@@ -63,9 +67,8 @@ btn1to0frame.grid(row=2, column=0, padx=5, pady=5, sticky="ew")
 def update_textline(content: str=""):
     global textvar
     textline.focus_set()
-    keyboard.press(0x23)
     if textvar.get() != "Error":
-        match content:
+        match content.lower():
             case "%rm%":
                 textvar.set("")
             case _:
@@ -73,12 +76,41 @@ def update_textline(content: str=""):
                 #textvar.set(textvar.get() + content)
     else:
         textvar.set(content)
+    check_for_error()
     #textline.icursor("end")
 
 def check_for_error():
+    global show_evaled
     content = str(textvar.get())
     if "Error" in content and content != "Error":
         textvar.set(content[5:])
+    elif show_evaled:
+        textvar.set(content[-1])
+    show_evaled = False
+
+def history_add(content: str | bool = False):
+    global idxrn, idxcnt
+    if not content:
+        return
+    idxcnt += 1
+    idxrn = f"{idxcnt:05d}"
+    history[idxrn] = content
+
+def history_get(action: str):
+    global idxrn
+    sorted(history)
+    index = list(history).index(idxrn)
+    content = ""
+    match action:
+        case "up":
+            content = list(history.values())[index-1]
+            idxrn = list(history.keys())[index-1]
+        case "down":
+            content = list(history.values())[index+1]
+            idxrn = list(history.keys())[index+1]
+    if content != "":
+        textvar.set(content)
+        textline.icursor("end")
 
 
 def textline_backspace():
@@ -86,7 +118,7 @@ def textline_backspace():
     textvar.set(textvar.get()[:-1])
 
 def exec_statement():
-    global textvar
+    global textvar, show_evaled
     raw = str(textvar.get())
     raw = raw.replace(",", ".").rstrip("+").rstrip("-").strip("*").strip("/").lstrip("0")
     try:
@@ -95,12 +127,20 @@ def exec_statement():
                 evaled = ""
             case " ":
                 evaled = ""
+            case "%light":
+                ctk.set_appearance_mode("Light")
+                evaled = ""
+            case "%dark":
+                ctk.set_appearance_mode("Dark")
+                evaled = ""
             case _:
                 evaled = str(eval(raw))
     except Exception as e:
         evaled = "Error"
     evaled = evaled.replace(".", ",")
+    history_add(evaled)
     textvar.set(evaled)
+    show_evaled = True
     textline.icursor("end")
 
 eqbtn = ctk.CTkButton(textlineframe, text="=", command=exec_statement, width=int(BUTTON_SIZE_STD[0]), height=BUTTON_SIZE_STD[1], font=FONT_STD, corner_radius=CORNER_RADIUS, fg_color=CLR_pink, hover_color=CLR_pink_hover)
@@ -112,6 +152,8 @@ textline.after(80, lambda: textline.focus_set())
 textline.bind("<Return>", lambda e: exec_statement())
 textline.bind("<FocusOut>", lambda e: textline.focus_set())
 textline.bind("<KeyRelease>", lambda e: check_for_error())
+textline.bind("<Up>", lambda e: history_get("up"))
+textline.bind("<Down>", lambda e: history_get("down"))
 
 btns1to9 = []
 for i in arrangement.keys():
